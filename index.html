@@ -713,12 +713,12 @@
         return;
       }
 
-      const info       = book.volumeInfo;
-      const author     = info.authors?.[0] || '';
-      const categories = info.categories  || [];
+      const info         = book.volumeInfo;
+      const author       = info.authors?.[0] || '';
+      const themeKeywords = extractThemeKeywords(info.description || '');
 
       const [relatedBooks, authorBooks, authorInfo] = await Promise.all([
-        getRelatedBooks(categories, info.title, query),
+        getRelatedBooks(themeKeywords, info.title, query),
         author ? getAuthorBooks(author, info.title) : Promise.resolve([]),
         author ? getAuthorWikiInfo(author) : Promise.resolve(null),
       ]);
@@ -752,29 +752,31 @@
     return data.items.find(i => i.volumeInfo?.title?.toLowerCase().includes(q)) || data.items[0];
   }
 
-  async function getRelatedBooks(categories, excludeTitle, originalQuery) {
+  async function getRelatedBooks(themeKeywords, excludeTitle, originalQuery) {
     const results = [];
     const seen    = new Set([excludeTitle?.toLowerCase()]);
 
-    // By category
-    if (categories.length > 0) {
-      try {
-        const res  = await fetch(
-          `${GBOOKS_BASE}?q=subject:${enc(categories[0])}&langRestrict=ja&maxResults=12`
-        );
-        const data = await res.json();
-        for (const item of (data.items || [])) {
+    // テーマキーワードで並列検索（上位2件）
+    const keywords = themeKeywords.slice(0, 2);
+    if (keywords.length > 0) {
+      const searches = keywords.map(kw =>
+        fetch(`${GBOOKS_BASE}?q=${enc(kw)}&langRestrict=ja&maxResults=8&orderBy=relevance`)
+          .then(r => r.json()).catch(() => ({ items: [] }))
+      );
+      const datasets = await Promise.all(searches);
+      for (let i = 0; i < datasets.length; i++) {
+        for (const item of (datasets[i].items || [])) {
           const t = item.volumeInfo?.title?.toLowerCase();
           if (t && !seen.has(t)) {
             seen.add(t);
-            results.push({ _rel: '同ジャンル', volumeInfo: item.volumeInfo });
+            results.push({ _rel: keywords[i], volumeInfo: item.volumeInfo });
           }
         }
-      } catch(e) {}
+      }
     }
 
-    // By query
-    if (results.length < 8) {
+    // キーワードで足りなければタイトル検索で補完
+    if (results.length < 6) {
       try {
         const res  = await fetch(
           `${GBOOKS_BASE}?q=${enc(originalQuery)}&langRestrict=ja&maxResults=12`
@@ -994,12 +996,42 @@
     return `<div class="${phClass}" style="background:${grad}">${emoji}</div>`;
   }
 
+  function extractThemeKeywords(text) {
+    if (!text) return [];
+    text = stripHtml(text);
+
+    // 映画化・賞・出版情報を含む文を丸ごと除外（文単位でフィルタ）
+    text = text.split(/(?<=[。！？\n])/)
+               .filter(s => !stopSubs.some(sub => s.includes(sub)))
+               .join('');
+
+    // 含んでいたら除外するサブ文字列（賞・出版社・販売情報など）
+    const stopSubs = [
+      '受賞', '万部', '突破', '累計', '主演', '映画', '刊行', '文庫',
+      '単行', '出版', '電子', '文藝', '文春', '新潮', '講談', '角川',
+      '集英', '岩波', '直木', '芥川', '底本', '書店', '発売', '増刷',
+      '熱演', '話題', '大賞', '選考',
+    ];
+
+    // 漢字のみ3〜6文字を抽出
+    const matches = text.match(/[\u4e00-\u9faf]{3,6}/g) || [];
+
+    const freq = {};
+    for (const w of matches) {
+      const isStop = stopSubs.some(s => w.includes(s));
+      if (!isStop) freq[w] = (freq[w] || 0) + 1;
+    }
+
+    return Object.entries(freq)
+      // 4文字以上 OR 3文字で2回以上登場（人名フィルタ）
+      .filter(([w, c]) => w.length >= 4 || c >= 2)
+      .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)
+      .slice(0, 8)
+      .map(([w]) => w);
+  }
+
   function extractKeywords(info) {
-    const words = [];
-    if (info.subtitle)    words.push(...info.subtitle.split(/[・\s　,、。]/g));
-    if (info.title)       words.push(...info.title.split(/[・\s　,、。]/g));
-    if (info.description) words.push(...info.description.split(/[・\s　,、。\n]/g));
-    return [...new Set(words.filter(w => w.length >= 2 && w.length <= 10))].slice(0, 8);
+    return extractThemeKeywords(info.description || '');
   }
 
   function stripHtml(html) {
