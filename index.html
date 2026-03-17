@@ -640,6 +640,12 @@
 
 <script>
   /* ===================================================
+     RAKUTEN BOOKS API
+  =================================================== */
+  const RAKUTEN_APP_ID = 'b724c7a1-50e4-422f-aa1a-a98a1a9f7d38';
+  const RAKUTEN_BASE   = 'https://app.rakuten.co.jp/services/api/BooksBook/Search/20170404';
+
+  /* ===================================================
      THEME COLOR PALETTE
   =================================================== */
   const PALETTES = [
@@ -708,29 +714,22 @@
         return;
       }
 
-      const info = book.volumeInfo;
-      const author = info.authors?.[0] || '';
-      const authorKeys = info.authorKeys || [];
-      const categories = info.categories || [];
+      const info     = book.volumeInfo;
+      const author   = info.authors?.[0] || '';
+      const genreId  = info._booksGenreId || '';
 
-      const [relatedBooks, authorBooks, authorDetail, authorInfo] = await Promise.all([
-        getRelatedBooks(categories, info.title, query),
-        getAuthorBooks(authorKeys, info.title),
-        getAuthorDetail(authorKeys),
+      const [relatedBooks, authorBooks, authorInfo] = await Promise.all([
+        getRelatedBooks(genreId, info.title, query),
+        author ? getAuthorBooks(author, info.title) : Promise.resolve([]),
         author ? getAuthorWikiInfo(author) : Promise.resolve(null),
       ]);
 
       document.getElementById('loading').style.display = 'none';
-      renderResults(book, relatedBooks, authorBooks, authorDetail, authorInfo);
+      renderResults(book, relatedBooks, authorBooks, null, authorInfo);
 
     } catch (err) {
       console.error(err);
-      const isNetwork = err instanceof TypeError && err.message.includes('fetch');
-      if (isNetwork) {
-        showError('ネットワークエラーが発生しました。<br>ブラウザのセキュリティ制限により、ファイルを直接開いている場合はAPIが使えないことがあります。<br>ターミナルで <code style="background:#f0e8e0;padding:2px 6px;border-radius:4px;">python3 -m http.server 8080</code> を実行し、<a href="http://localhost:8080" style="color:var(--brown-mid)">http://localhost:8080</a> でアクセスしてみてください。');
-      } else {
-        showError(`エラーが発生しました: ${esc(err.message)}`);
-      }
+      showError(`エラーが発生しました: ${esc(err.message)}`);
     }
   }
 
@@ -740,73 +739,60 @@
   }
 
   /* ===================================================
-     API CALLS  (Open Library + Wikipedia)
+     API CALLS  (楽天ブックス + Wikipedia)
   =================================================== */
 
-  // Open Library cover URL helper
-  function olCover(coverId, size = 'M') {
-    return coverId ? `https://covers.openlibrary.org/b/id/${coverId}-${size}.jpg` : null;
-  }
-  function olAuthorPhoto(photoId, size = 'M') {
-    return photoId ? `https://covers.openlibrary.org/a/id/${photoId}-${size}.jpg` : null;
-  }
-
-  // Search main book → returns normalized object
   async function searchBook(query) {
-    const res = await fetch(
-      `https://openlibrary.org/search.json?q=${enc(query)}&limit=5&fields=key,title,author_name,author_key,cover_i,subject,first_publish_year,number_of_pages_median,language,subtitle`
+    const res  = await fetch(
+      `${RAKUTEN_BASE}?applicationId=${RAKUTEN_APP_ID}&title=${enc(query)}&hits=5&format=json`
     );
     const data = await res.json();
-    if (!data.docs?.length) return null;
+    if (!data.Items?.length) return null;
 
-    // Prefer exact/close title match
-    const q = query.toLowerCase();
-    const doc = data.docs.find(d => d.title?.toLowerCase().includes(q)) || data.docs[0];
-    return normalizeOL(doc);
+    const q    = query.toLowerCase();
+    const item = data.Items.find(({Item}) => Item.title?.toLowerCase().includes(q))?.Item
+                 || data.Items[0].Item;
+    return normalizeRakuten(item);
   }
 
-  // Normalize Open Library doc → shape similar to old volumeInfo wrapper
-  function normalizeOL(doc) {
+  function normalizeRakuten(item) {
     return {
-      _olDoc: doc,
       volumeInfo: {
-        title:         doc.title || '',
-        subtitle:      doc.subtitle || '',
-        authors:       doc.author_name || [],
-        authorKeys:    doc.author_key  || [],
-        categories:    (doc.subject || []).slice(0, 6),
-        publishedDate: doc.first_publish_year ? String(doc.first_publish_year) : '',
-        pageCount:     doc.number_of_pages_median || null,
-        language:      (doc.language || []).includes('jpn') ? 'ja' : (doc.language?.[0] || ''),
-        description:   '',   // fetched separately if needed
-        imageLinks:    { thumbnail: olCover(doc.cover_i, 'M') },
-        _coverId:      doc.cover_i || null,
+        title:         item.title       || '',
+        subtitle:      item.subTitle    || '',
+        authors:       item.author ? item.author.split('/').map(a => a.trim()).filter(Boolean) : [],
+        categories:    [],
+        publishedDate: item.salesDate   || '',
+        pageCount:     null,
+        language:      'ja',
+        description:   item.itemCaption || '',
+        imageLinks:    { thumbnail: item.largeImageUrl || item.mediumImageUrl || null },
+        _booksGenreId: item.booksGenreId || '',
       }
     };
   }
 
-  async function getRelatedBooks(categories, excludeTitle, originalQuery) {
+  async function getRelatedBooks(genreId, excludeTitle, originalQuery) {
     const results = [];
-    const seen = new Set([excludeTitle?.toLowerCase()]);
+    const seen    = new Set([excludeTitle?.toLowerCase()]);
 
-    // By subject (first category)
-    if (categories.length > 0) {
+    // By genre
+    if (genreId) {
       try {
-        const subject = categories[0].replace(/\s+/g, '_');
-        const res = await fetch(
-          `https://openlibrary.org/subjects/${enc(subject)}.json?limit=12`
+        const res  = await fetch(
+          `${RAKUTEN_BASE}?applicationId=${RAKUTEN_APP_ID}&booksGenreId=${enc(genreId)}&hits=12&format=json`
         );
         const data = await res.json();
-        for (const w of (data.works || [])) {
-          const t = w.title?.toLowerCase();
+        for (const {Item} of (data.Items || [])) {
+          const t = Item.title?.toLowerCase();
           if (t && !seen.has(t)) {
             seen.add(t);
             results.push({
-              _rel: categories[0],
+              _rel: '同ジャンル',
               volumeInfo: {
-                title:      w.title,
-                authors:    w.authors?.map(a => a.name) || [],
-                imageLinks: { thumbnail: olCover(w.cover_id, 'M') },
+                title:      Item.title,
+                authors:    Item.author ? Item.author.split('/').map(a => a.trim()).filter(Boolean) : [],
+                imageLinks: { thumbnail: Item.largeImageUrl || Item.mediumImageUrl || null },
               }
             });
           }
@@ -814,23 +800,23 @@
       } catch(e) {}
     }
 
-    // By query search (broader)
+    // By keyword
     if (results.length < 8) {
       try {
-        const res = await fetch(
-          `https://openlibrary.org/search.json?q=${enc(originalQuery)}&limit=12&fields=title,author_name,cover_i`
+        const res  = await fetch(
+          `${RAKUTEN_BASE}?applicationId=${RAKUTEN_APP_ID}&title=${enc(originalQuery)}&hits=12&format=json`
         );
         const data = await res.json();
-        for (const doc of (data.docs || [])) {
-          const t = doc.title?.toLowerCase();
+        for (const {Item} of (data.Items || [])) {
+          const t = Item.title?.toLowerCase();
           if (t && !seen.has(t)) {
             seen.add(t);
             results.push({
               _rel: '関連作品',
               volumeInfo: {
-                title:      doc.title,
-                authors:    doc.author_name || [],
-                imageLinks: { thumbnail: olCover(doc.cover_i, 'M') },
+                title:      Item.title,
+                authors:    Item.author ? Item.author.split('/').map(a => a.trim()).filter(Boolean) : [],
+                imageLinks: { thumbnail: Item.largeImageUrl || Item.mediumImageUrl || null },
               }
             });
           }
@@ -841,38 +827,24 @@
     return results.slice(0, 12);
   }
 
-  async function getAuthorBooks(authorKeys, excludeTitle) {
-    if (!authorKeys?.length) return [];
+  async function getAuthorBooks(authorName, excludeTitle) {
+    if (!authorName) return [];
     try {
-      const key = authorKeys[0].replace('/authors/', '');
-      const res = await fetch(
-        `https://openlibrary.org/authors/${enc(key)}/works.json?limit=12`
+      const res  = await fetch(
+        `${RAKUTEN_BASE}?applicationId=${RAKUTEN_APP_ID}&author=${enc(authorName)}&hits=12&format=json`
       );
       const data = await res.json();
-      return (data.entries || [])
-        .filter(w => w.title?.toLowerCase() !== excludeTitle?.toLowerCase())
+      return (data.Items || [])
+        .filter(({Item}) => Item.title?.toLowerCase() !== excludeTitle?.toLowerCase())
         .slice(0, 8)
-        .map(w => ({
+        .map(({Item}) => ({
           volumeInfo: {
-            title:      w.title,
-            authors:    [],
-            imageLinks: { thumbnail: olCover(w.covers?.[0], 'M') },
+            title:      Item.title,
+            authors:    Item.author ? Item.author.split('/').map(a => a.trim()).filter(Boolean) : [],
+            imageLinks: { thumbnail: Item.largeImageUrl || Item.mediumImageUrl || null },
           }
         }));
     } catch(e) { return []; }
-  }
-
-  async function getAuthorDetail(authorKeys) {
-    if (!authorKeys?.length) return null;
-    try {
-      const key = authorKeys[0].replace('/authors/', '');
-      const res = await fetch(`https://openlibrary.org/authors/${enc(key)}.json`);
-      const data = await res.json();
-      return {
-        photoUrl: olAuthorPhoto(data.photos?.[0], 'M'),
-        bio: typeof data.bio === 'string' ? data.bio : (data.bio?.value || ''),
-      };
-    } catch(e) { return null; }
   }
 
   async function getAuthorWikiInfo(author) {
@@ -941,8 +913,8 @@
     `;
 
     /* --- 2. Theme Map --- */
-    if (cats.length > 0) {
-      const keywords = extractKeywords(info);
+    const keywords = extractKeywords(info);
+    if (keywords.length > 0) {
       html += `
         <div class="card theme-map-card">
           <div class="section-header">
@@ -954,13 +926,9 @@
             クリックすると同テーマの本を探せます
           </p>
           <div class="theme-bubbles">
-            ${cats.map((c, i) => {
-              const p = PALETTES[i % PALETTES.length];
-              return `<div class="theme-bubble" style="background:${p.bg};color:${p.text};border-color:${p.bg}" onclick="searchByTag('${esc(c)}')">${esc(c)}</div>`;
-            }).join('')}
             ${keywords.map((w, i) => {
-              const p = PALETTES[(cats.length + i) % PALETTES.length];
-              return `<div class="theme-bubble theme-sub" style="background:${p.bg};color:${p.text};border-color:${p.bg}" onclick="searchByTag('${esc(w)}')">${esc(w)}</div>`;
+              const p = PALETTES[i % PALETTES.length];
+              return `<div class="theme-bubble" style="background:${p.bg};color:${p.text};border-color:${p.bg}" onclick="searchByTag('${esc(w)}')">${esc(w)}</div>`;
             }).join('')}
           </div>
         </div>
@@ -1068,9 +1036,10 @@
 
   function extractKeywords(info) {
     const words = [];
-    if (info.subtitle) words.push(...info.subtitle.split(/[・\s　]/g));
-    if (info.title)    words.push(...info.title.split(/[・\s　]/g));
-    return [...new Set(words.filter(w => w.length >= 2))].slice(0, 4);
+    if (info.subtitle)    words.push(...info.subtitle.split(/[・\s　,、。]/g));
+    if (info.title)       words.push(...info.title.split(/[・\s　,、。]/g));
+    if (info.description) words.push(...info.description.split(/[・\s　,、。\n]/g));
+    return [...new Set(words.filter(w => w.length >= 2 && w.length <= 10))].slice(0, 8);
   }
 
   function stripHtml(html) {
