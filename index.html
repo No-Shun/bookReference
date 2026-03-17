@@ -640,10 +640,9 @@
 
 <script>
   /* ===================================================
-     RAKUTEN BOOKS API
+     GOOGLE BOOKS API (日本語限定)
   =================================================== */
-  const RAKUTEN_APP_ID = 'b724c7a1-50e4-422f-aa1a-a98a1a9f7d38';
-  const RAKUTEN_BASE   = 'https://app.rakuten.co.jp/services/api/BooksBook/Search/20170404';
+  const GBOOKS_BASE = 'https://www.googleapis.com/books/v1/volumes';
 
   /* ===================================================
      THEME COLOR PALETTE
@@ -714,12 +713,12 @@
         return;
       }
 
-      const info     = book.volumeInfo;
-      const author   = info.authors?.[0] || '';
-      const genreId  = info._booksGenreId || '';
+      const info       = book.volumeInfo;
+      const author     = info.authors?.[0] || '';
+      const categories = info.categories  || [];
 
       const [relatedBooks, authorBooks, authorInfo] = await Promise.all([
-        getRelatedBooks(genreId, info.title, query),
+        getRelatedBooks(categories, info.title, query),
         author ? getAuthorBooks(author, info.title) : Promise.resolve([]),
         author ? getAuthorWikiInfo(author) : Promise.resolve(null),
       ]);
@@ -739,86 +738,53 @@
   }
 
   /* ===================================================
-     API CALLS  (楽天ブックス + Wikipedia)
+     API CALLS  (Google Books 日本語 + Wikipedia)
   =================================================== */
 
   async function searchBook(query) {
     const res  = await fetch(
-      `${RAKUTEN_BASE}?applicationId=${RAKUTEN_APP_ID}&title=${enc(query)}&hits=5&format=json`
+      `${GBOOKS_BASE}?q=${enc(query)}&langRestrict=ja&maxResults=5&orderBy=relevance`
     );
     const data = await res.json();
-    if (!data.Items?.length) return null;
+    if (!data.items?.length) return null;
 
-    const q    = query.toLowerCase();
-    const item = data.Items.find(({Item}) => Item.title?.toLowerCase().includes(q))?.Item
-                 || data.Items[0].Item;
-    return normalizeRakuten(item);
+    const q = query.toLowerCase();
+    return data.items.find(i => i.volumeInfo?.title?.toLowerCase().includes(q)) || data.items[0];
   }
 
-  function normalizeRakuten(item) {
-    return {
-      volumeInfo: {
-        title:         item.title       || '',
-        subtitle:      item.subTitle    || '',
-        authors:       item.author ? item.author.split('/').map(a => a.trim()).filter(Boolean) : [],
-        categories:    [],
-        publishedDate: item.salesDate   || '',
-        pageCount:     null,
-        language:      'ja',
-        description:   item.itemCaption || '',
-        imageLinks:    { thumbnail: item.largeImageUrl || item.mediumImageUrl || null },
-        _booksGenreId: item.booksGenreId || '',
-      }
-    };
-  }
-
-  async function getRelatedBooks(genreId, excludeTitle, originalQuery) {
+  async function getRelatedBooks(categories, excludeTitle, originalQuery) {
     const results = [];
     const seen    = new Set([excludeTitle?.toLowerCase()]);
 
-    // By genre
-    if (genreId) {
+    // By category
+    if (categories.length > 0) {
       try {
         const res  = await fetch(
-          `${RAKUTEN_BASE}?applicationId=${RAKUTEN_APP_ID}&booksGenreId=${enc(genreId)}&hits=12&format=json`
+          `${GBOOKS_BASE}?q=subject:${enc(categories[0])}&langRestrict=ja&maxResults=12`
         );
         const data = await res.json();
-        for (const {Item} of (data.Items || [])) {
-          const t = Item.title?.toLowerCase();
+        for (const item of (data.items || [])) {
+          const t = item.volumeInfo?.title?.toLowerCase();
           if (t && !seen.has(t)) {
             seen.add(t);
-            results.push({
-              _rel: '同ジャンル',
-              volumeInfo: {
-                title:      Item.title,
-                authors:    Item.author ? Item.author.split('/').map(a => a.trim()).filter(Boolean) : [],
-                imageLinks: { thumbnail: Item.largeImageUrl || Item.mediumImageUrl || null },
-              }
-            });
+            results.push({ _rel: '同ジャンル', volumeInfo: item.volumeInfo });
           }
         }
       } catch(e) {}
     }
 
-    // By keyword
+    // By query
     if (results.length < 8) {
       try {
         const res  = await fetch(
-          `${RAKUTEN_BASE}?applicationId=${RAKUTEN_APP_ID}&title=${enc(originalQuery)}&hits=12&format=json`
+          `${GBOOKS_BASE}?q=${enc(originalQuery)}&langRestrict=ja&maxResults=12`
         );
         const data = await res.json();
-        for (const {Item} of (data.Items || [])) {
-          const t = Item.title?.toLowerCase();
+        for (const item of (data.items || [])) {
+          const t = item.volumeInfo?.title?.toLowerCase();
           if (t && !seen.has(t)) {
             seen.add(t);
-            results.push({
-              _rel: '関連作品',
-              volumeInfo: {
-                title:      Item.title,
-                authors:    Item.author ? Item.author.split('/').map(a => a.trim()).filter(Boolean) : [],
-                imageLinks: { thumbnail: Item.largeImageUrl || Item.mediumImageUrl || null },
-              }
-            });
+            results.push({ _rel: '関連作品', volumeInfo: item.volumeInfo });
           }
         }
       } catch(e) {}
@@ -827,23 +793,17 @@
     return results.slice(0, 12);
   }
 
-  async function getAuthorBooks(authorName, excludeTitle) {
-    if (!authorName) return [];
+  async function getAuthorBooks(author, excludeTitle) {
+    if (!author) return [];
     try {
       const res  = await fetch(
-        `${RAKUTEN_BASE}?applicationId=${RAKUTEN_APP_ID}&author=${enc(authorName)}&hits=12&format=json`
+        `${GBOOKS_BASE}?q=inauthor:${enc(author)}&langRestrict=ja&maxResults=12`
       );
       const data = await res.json();
-      return (data.Items || [])
-        .filter(({Item}) => Item.title?.toLowerCase() !== excludeTitle?.toLowerCase())
+      return (data.items || [])
+        .filter(i => i.volumeInfo?.title?.toLowerCase() !== excludeTitle?.toLowerCase())
         .slice(0, 8)
-        .map(({Item}) => ({
-          volumeInfo: {
-            title:      Item.title,
-            authors:    Item.author ? Item.author.split('/').map(a => a.trim()).filter(Boolean) : [],
-            imageLinks: { thumbnail: Item.largeImageUrl || Item.mediumImageUrl || null },
-          }
-        }));
+        .map(i => ({ volumeInfo: i.volumeInfo }));
     } catch(e) { return []; }
   }
 
