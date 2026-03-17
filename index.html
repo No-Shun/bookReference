@@ -1000,11 +1000,6 @@
     if (!text) return [];
     text = stripHtml(text);
 
-    // 映画化・賞・出版情報を含む文を丸ごと除外（文単位でフィルタ）
-    text = text.split(/(?<=[。！？\n])/)
-               .filter(s => !stopSubs.some(sub => s.includes(sub)))
-               .join('');
-
     // 含んでいたら除外するサブ文字列（賞・出版社・販売情報など）
     const stopSubs = [
       '受賞', '万部', '突破', '累計', '主演', '映画', '刊行', '文庫',
@@ -1012,6 +1007,11 @@
       '集英', '岩波', '直木', '芥川', '底本', '書店', '発売', '増刷',
       '熱演', '話題', '大賞', '選考',
     ];
+
+    // 映画化・賞・出版情報を含む文を丸ごと除外（文単位でフィルタ）
+    text = text.split(/(?<=[。！？\n])/)
+               .filter(s => !stopSubs.some(sub => s.includes(sub)))
+               .join('');
 
     // 漢字のみ3〜6文字を抽出
     const matches = text.match(/[\u4e00-\u9faf]{3,6}/g) || [];
