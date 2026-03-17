@@ -575,6 +575,53 @@
       line-height: 1.7;
     }
 
+    /* ===== Suggest Box ===== */
+    .suggest-box {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0; right: 0;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+      z-index: 200;
+      overflow: hidden;
+      display: none;
+    }
+
+    .suggest-item {
+      padding: 12px 20px;
+      cursor: pointer;
+      border-bottom: 1px solid #f0e8e0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .suggest-item:last-child { border-bottom: none; }
+    .suggest-item:hover { background: var(--cream); }
+
+    .suggest-thumb {
+      width: 32px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 4px;
+      flex-shrink: 0;
+      background: var(--gray-light);
+    }
+
+    .suggest-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+    .suggest-title {
+      font-size: 13px;
+      color: var(--brown-dark);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .suggest-author { font-size: 11px; color: var(--gray-mid); }
+
     /* ===== Responsive ===== */
     @media (max-width: 768px) {
       .hero { padding: 56px 20px 64px; }
@@ -611,6 +658,7 @@
         placeholder="例：容疑者Xの献身、ハリー・ポッター、羊たちの沈黙..."
         autocomplete="off"
       >
+      <div class="suggest-box" id="suggestBox"></div>
       <button class="search-btn" onclick="doSearch()" aria-label="検索">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35" stroke-linecap="round"/></svg>
       </button>
@@ -667,12 +715,69 @@
   /* ===================================================
      EVENT BINDING
   =================================================== */
-  document.getElementById('searchInput').addEventListener('keypress', e => {
-    if (e.key === 'Enter') doSearch();
+  const searchInput = document.getElementById('searchInput');
+  const suggestBox  = document.getElementById('suggestBox');
+
+  // Enterで検索
+  searchInput.addEventListener('keypress', e => {
+    if (e.key === 'Enter') { hideSuggestions(); doSearch(); }
   });
 
+  // 入力中に候補を表示（300ms デバウンス）
+  searchInput.addEventListener('input', debounce(async e => {
+    const q = e.target.value.trim();
+    if (q.length < 2) { hideSuggestions(); return; }
+    try {
+      const res  = await fetch(
+        `${GBOOKS_BASE}?q=${enc(q)}&langRestrict=ja&maxResults=6&fields=items(volumeInfo(title,authors,imageLinks))`
+      );
+      const data = await res.json();
+      showSuggestions(data.items || []);
+    } catch(e) { hideSuggestions(); }
+  }, 300));
+
+  // 候補ボックス外クリックで閉じる
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.search-wrap')) hideSuggestions();
+  });
+
+  function showSuggestions(items) {
+    if (!items.length) { hideSuggestions(); return; }
+    suggestBox.innerHTML = items.map(item => {
+      const info   = item.volumeInfo;
+      const title  = info.title  || '';
+      const author = info.authors?.[0] || '';
+      const thumb  = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
+      return `
+        <div class="suggest-item" onclick="selectSuggestion('${esc(title)}')">
+          ${thumb ? `<img src="${thumb.replace('http:','https:')}" class="suggest-thumb" alt="">` : '<div class="suggest-thumb"></div>'}
+          <div class="suggest-text">
+            <span class="suggest-title">${esc(title)}</span>
+            ${author ? `<span class="suggest-author">${esc(author)}</span>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+    suggestBox.style.display = 'block';
+  }
+
+  function hideSuggestions() {
+    suggestBox.style.display = 'none';
+  }
+
+  function selectSuggestion(title) {
+    searchInput.value = title;
+    hideSuggestions();
+    doSearch();
+  }
+
+  function debounce(fn, delay) {
+    let timer;
+    return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), delay); };
+  }
+
   function quickSearch(title) {
-    document.getElementById('searchInput').value = title;
+    searchInput.value = title;
+    hideSuggestions();
     doSearch();
   }
 
