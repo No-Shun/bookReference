@@ -732,10 +732,9 @@
         `${GBOOKS_BASE}?q=${enc(q)}&langRestrict=ja&maxResults=15&fields=items(volumeInfo(title,authors,imageLinks,ratingsCount,publishedDate))`
       );
       const data = await res.json();
-      // 独自スコアで並び替え（クエリ一致度 + 二次資料ペナルティ）
-      const items = (data.items || [])
-        .sort((a, b) => scoreSuggestion(b, q) - scoreSuggestion(a, q))
-        .slice(0, 6);
+      // 著者の出現頻度を知名度の代理指標として計算してからスコアリング
+      const all   = data.items || [];
+      const items = rankSuggestions(all, q).slice(0, 6);
       showSuggestions(items);
     } catch(e) { hideSuggestions(); }
   }, 300));
@@ -752,8 +751,9 @@
       const title  = info.title  || '';
       const author = info.authors?.[0] || '';
       const thumb  = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
+      // data-title 属性に格納してインライン onclick を避ける
       return `
-        <div class="suggest-item" onclick="selectSuggestion('${esc(title)}')">
+        <div class="suggest-item" data-title="${esc(title)}">
           ${thumb ? `<img src="${thumb.replace('http:','https:')}" class="suggest-thumb" alt="">` : '<div class="suggest-thumb"></div>'}
           <div class="suggest-text">
             <span class="suggest-title">${esc(title)}</span>
@@ -764,45 +764,63 @@
     suggestBox.style.display = 'block';
   }
 
+  // イベント委任：suggestBox 内クリックをまとめて処理
+  suggestBox.addEventListener('mousedown', e => {
+    const item = e.target.closest('.suggest-item');
+    if (!item) return;
+    e.preventDefault(); // blur によるドロップダウン消去を防ぐ
+    const title = item.dataset.title;
+    searchInput.value = title;
+    hideSuggestions();
+    doSearch();
+  });
+
   function hideSuggestions() {
     suggestBox.style.display = 'none';
   }
 
-  function selectSuggestion(title) {
-    searchInput.value = title;
-    hideSuggestions();
-    doSearch();
-  }
-
-  function scoreSuggestion(item, query) {
-    const v     = item.volumeInfo;
-    const title = v.title || '';
-
-    // 長音・助詞・括弧を除去して正規化（デュルケーム → デュルケム など）
+  // 著者の出現頻度を知名度代理指標として使い、候補を並び替える
+  function rankSuggestions(items, query) {
     const norm = s => s.replace(/ー/g, '').replace(/[のをがはにへとで「」『』・\s]/g, '').toLowerCase();
     const qn   = norm(query);
-    const tn   = norm(title);
 
-    let score = (v.ratingsCount || 0) * 10;
-
-    // タイトルとのマッチ度
-    if (tn === qn)           score += 500;
-    else if (tn.includes(qn)) score += 200;
-    else {
-      // クエリを助詞で分割してトークンごとに部分一致
-      const tokens = query.split(/[のをがはにへとで「」『』・\s]+/).filter(t => t.length >= 2);
-      score += tokens.filter(t => tn.includes(norm(t))).length * 80;
+    // 著者ごとの出現回数をカウント（多いほど知名度が高い）
+    const authorFreq = {};
+    for (const item of items) {
+      for (const a of (item.volumeInfo?.authors || [])) {
+        authorFreq[a] = (authorFreq[a] || 0) + 1;
+      }
     }
 
-    // 二次資料・無関係資料にペナルティ
     const secondary = ['読む', '解説', '入門', '研究', '解題', 'ガイド',
-                       '試験', '過去問', '問題集', '目録', '週刊', '雑誌', '紀要'];
-    if (secondary.some(s => title.includes(s))) score -= 300;
+                       '試験', '過去問', '問題集', '目録', '週刊', '雑誌', '紀要', 'まんが', 'マンガ', '超訳'];
 
-    // 著者名がある（原著・翻訳書はある）
-    if (v.authors?.length > 0) score += 10;
+    return items.map(item => {
+      const v     = item.volumeInfo;
+      const title = v.title || '';
+      const tn    = norm(title);
+      let score   = (v.ratingsCount || 0) * 10;
 
-    return score;
+      // タイトル一致（完全一致でも小さめに→著者頻度で逆転できるようにする）
+      if (tn === qn)            score += 100;
+      else if (tn.includes(qn)) score += 80;
+      else {
+        const tokens = query.split(/[のをがはにへとで「」『』・\s]+/).filter(t => t.length >= 2);
+        score += tokens.filter(t => tn.includes(norm(t))).length * 40;
+      }
+
+      // 著者の知名度ボーナス（同じ著者が結果に多く出るほど加点）
+      const freq = Math.max(...(v.authors || []).map(a => authorFreq[a] || 0), 0);
+      score += freq * 50;
+
+      // 二次資料ペナルティ
+      if (secondary.some(s => title.includes(s))) score -= 150;
+
+      // 著者名あり
+      if (v.authors?.length > 0) score += 10;
+
+      return { item, score };
+    }).sort((a, b) => b.score - a.score).map(x => x.item);
   }
 
   function debounce(fn, delay) {
