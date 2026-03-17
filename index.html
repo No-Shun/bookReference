@@ -62,7 +62,7 @@
       padding: 72px 40px 80px;
       text-align: center;
       position: relative;
-      overflow: hidden;
+      overflow: visible;
     }
 
     .hero::before {
@@ -583,7 +583,7 @@
       background: white;
       border-radius: 16px;
       box-shadow: 0 8px 32px rgba(0,0,0,0.18);
-      z-index: 200;
+      z-index: 1000;
       overflow: hidden;
       display: none;
     }
@@ -729,10 +729,14 @@
     if (q.length < 2) { hideSuggestions(); return; }
     try {
       const res  = await fetch(
-        `${GBOOKS_BASE}?q=${enc(q)}&langRestrict=ja&maxResults=6&fields=items(volumeInfo(title,authors,imageLinks))`
+        `${GBOOKS_BASE}?q=${enc(q)}&langRestrict=ja&maxResults=15&fields=items(volumeInfo(title,authors,imageLinks,ratingsCount,publishedDate))`
       );
       const data = await res.json();
-      showSuggestions(data.items || []);
+      // 独自スコアで並び替え（クエリ一致度 + 二次資料ペナルティ）
+      const items = (data.items || [])
+        .sort((a, b) => scoreSuggestion(b, q) - scoreSuggestion(a, q))
+        .slice(0, 6);
+      showSuggestions(items);
     } catch(e) { hideSuggestions(); }
   }, 300));
 
@@ -768,6 +772,37 @@
     searchInput.value = title;
     hideSuggestions();
     doSearch();
+  }
+
+  function scoreSuggestion(item, query) {
+    const v     = item.volumeInfo;
+    const title = v.title || '';
+
+    // 長音・助詞・括弧を除去して正規化（デュルケーム → デュルケム など）
+    const norm = s => s.replace(/ー/g, '').replace(/[のをがはにへとで「」『』・\s]/g, '').toLowerCase();
+    const qn   = norm(query);
+    const tn   = norm(title);
+
+    let score = (v.ratingsCount || 0) * 10;
+
+    // タイトルとのマッチ度
+    if (tn === qn)           score += 500;
+    else if (tn.includes(qn)) score += 200;
+    else {
+      // クエリを助詞で分割してトークンごとに部分一致
+      const tokens = query.split(/[のをがはにへとで「」『』・\s]+/).filter(t => t.length >= 2);
+      score += tokens.filter(t => tn.includes(norm(t))).length * 80;
+    }
+
+    // 二次資料・無関係資料にペナルティ
+    const secondary = ['読む', '解説', '入門', '研究', '解題', 'ガイド',
+                       '試験', '過去問', '問題集', '目録', '週刊', '雑誌', '紀要'];
+    if (secondary.some(s => title.includes(s))) score -= 300;
+
+    // 著者名がある（原著・翻訳書はある）
+    if (v.authors?.length > 0) score += 10;
+
+    return score;
   }
 
   function debounce(fn, delay) {
