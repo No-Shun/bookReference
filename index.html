@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>読書案内 | あなたの次の一冊を</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700&family=Noto+Sans+JP:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --cream: #FAF7F2;
+      --warm-white: #FFFDF9;
+      --brown-dark: #2C1A0E;
+      --brown-mid: #6B3F1E;
+      --gold: #C4922A;
+      --gold-light: #E8C97A;
+      --sage: #7A9E7E;
+      --gray-light: #EDE5D8;
+      --gray-mid: #9E8E7E;
+      --shadow: rgba(44, 26, 14, 0.12);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background: var(--cream);
+      color: var(--brown-dark);
+      min-height: 100vh;
+    }
+
+    /* ===== Header ===== */
+    header {
+      background: var(--brown-dark);
+      padding: 16px 40px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+    }
+
+    .logo {
+      font-family: 'Noto Serif JP', serif;
+      color: var(--gold-light);
+      font-size: 20px;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+    }
+
+    .logo-sub {
+      color: var(--gray-mid);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    /* ===== Hero ===== */
+    .hero {
+      background: linear-gradient(135deg, #1a0a04 0%, var(--brown-dark) 40%, #3d2010 100%);
+      padding: 72px 40px 80px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        45deg, transparent, transparent 40px,
+        rgba(200,160,60,0.04) 40px, rgba(200,160,60,0.04) 41px
+      );
+    }
+
+    .hero-inner { position: relative; }
+
+    .hero h1 {
+      font-family: 'Noto Serif JP', serif;
+      color: white;
+      font-size: 40px;
+      margin-bottom: 12px;
+      line-height: 1.4;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.4);
+    }
+
+    .hero h1 span { color: var(--gold-light); }
+
+    .hero p {
+      color: rgba(255,255,255,0.6);
+      font-size: 14px;
+      margin-bottom: 48px;
+      line-height: 1.8;
+    }
+
+    /* ===== Search ===== */
+    .search-wrap {
+      position: relative;
+      max-width: 580px;
+      margin: 0 auto;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 18px 64px 18px 24px;
+      font-size: 15px;
+      font-family: 'Noto Sans JP', sans-serif;
+      border: none;
+      border-radius: 50px;
+      background: var(--warm-white);
+      box-shadow: 0 8px 40px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.1);
+      outline: none;
+      color: var(--brown-dark);
+      transition: box-shadow 0.2s;
+    }
+
+    .search-input:focus {
+      box-shadow: 0 8px 40px rgba(0,0,0,0.5), 0 0 0 2px var(--gold);
+    }
+
+    .search-btn {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: var(--gold);
+      border: none;
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s, transform 0.15s;
+    }
+
+    .search-btn:hover { background: var(--brown-mid); }
+    .search-btn:active { transform: translateY(-50%) scale(0.95); }
+
+    .search-btn svg { width: 20px; height: 20px; stroke: white; fill: none; stroke-width: 2.5; }
+
+    .search-hint {
+      margin-top: 16px;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .hint-tag {
+      background: rgba(255,255,255,0.1);
+      color: rgba(255,255,255,0.6);
+      padding: 4px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.15);
+      transition: all 0.2s;
+    }
+
+    .hint-tag:hover { background: rgba(255,255,255,0.2); color: white; }
+
+    /* ===== Main ===== */
+    .main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 48px 24px;
+    }
+
+    /* ===== Loading ===== */
+    .loading {
+      text-align: center;
+      padding: 80px;
+      display: none;
+    }
+
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid var(--gray-light);
+      border-top-color: var(--gold);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 20px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading p { color: var(--gray-mid); font-size: 14px; }
+
+    /* ===== Empty State ===== */
+    .empty-state {
+      text-align: center;
+      padding: 80px 20px;
+      color: var(--gray-mid);
+    }
+
+    .empty-icon {
+      font-size: 80px;
+      margin-bottom: 20px;
+      opacity: 0.6;
+    }
+
+    .empty-state h3 {
+      font-family: 'Noto Serif JP', serif;
+      font-size: 20px;
+      color: var(--brown-mid);
+      margin-bottom: 8px;
+    }
+
+    .empty-state p { font-size: 14px; }
+
+    /* ===== Section Common ===== */
+    .card {
+      background: white;
+      border-radius: 20px;
+      padding: 40px;
+      box-shadow: 0 4px 24px var(--shadow);
+      margin-bottom: 32px;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .section-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .section-icon.gold  { background: #FFF3CD; }
+    .section-icon.green { background: #E8F5E9; }
+    .section-icon.blue  { background: #E3F2FD; }
+    .section-icon.pink  { background: #FCE4EC; }
+
+    .section-header h3 {
+      font-family: 'Noto Serif JP', serif;
+      font-size: 20px;
+    }
+
+    .section-line {
+      flex: 1;
+      height: 1px;
+      background: var(--gray-light);
+    }
+
+    /* ===== Main Book Card ===== */
+    .book-main-card {
+      animation: fadeUp 0.45s ease both;
+    }
+
+    .book-layout {
+      display: grid;
+      grid-template-columns: 190px 1fr;
+      gap: 40px;
+      align-items: start;
+    }
+
+    .book-cover-wrap { position: relative; }
+
+    .book-cover {
+      width: 100%;
+      border-radius: 10px;
+      box-shadow: 8px 8px 24px rgba(0,0,0,0.22), -3px -3px 10px rgba(255,255,255,0.8);
+      display: block;
+    }
+
+    .book-cover-placeholder {
+      width: 100%;
+      aspect-ratio: 2/3;
+      background: linear-gradient(145deg, var(--brown-mid), var(--brown-dark));
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 56px;
+      box-shadow: 8px 8px 24px rgba(0,0,0,0.22);
+    }
+
+    .book-info h2 {
+      font-family: 'Noto Serif JP', serif;
+      font-size: 26px;
+      line-height: 1.45;
+      margin-bottom: 10px;
+    }
+
+    .book-author-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--brown-mid);
+      font-size: 15px;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+
+    .book-meta-row {
+      display: flex;
+      gap: 16px;
+      color: var(--gray-mid);
+      font-size: 13px;
+      margin-bottom: 20px;
+    }
+
+    .book-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .tag {
+      background: var(--cream);
+      border: 1px solid var(--gold-light);
+      color: var(--brown-mid);
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tag:hover { background: var(--gold); color: white; border-color: var(--gold); }
+
+    .book-desc {
+      color: #5a4535;
+      line-height: 1.9;
+      font-size: 14px;
+    }
+
+    /* ===== Theme Map ===== */
+    .theme-map-card {
+      animation: fadeUp 0.45s ease 0.08s both;
+    }
+
+    .theme-bubbles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 0;
+    }
+
+    .theme-bubble {
+      padding: 10px 22px;
+      border-radius: 30px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 1.5px solid transparent;
+    }
+
+    .theme-bubble:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.1);
+    }
+
+    .theme-sub {
+      padding: 7px 16px;
+      font-size: 12px;
+      opacity: 0.8;
+    }
+
+    /* ===== Author Card ===== */
+    .author-card {
+      animation: fadeUp 0.45s ease 0.16s both;
+    }
+
+    .author-layout {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+
+    .author-photo-wrap { text-align: center; }
+
+    .author-photo {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      object-fit: cover;
+      box-shadow: 0 6px 20px var(--shadow);
+      border: 4px solid white;
+      outline: 2px solid var(--gold-light);
+    }
+
+    .author-photo-placeholder {
+      width: 140px;
+      height: 140px;
+      background: linear-gradient(135deg, var(--sage), var(--brown-mid));
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 64px;
+      box-shadow: 0 6px 20px var(--shadow);
+    }
+
+    .author-name {
+      font-family: 'Noto Serif JP', serif;
+      font-size: 22px;
+      margin-bottom: 12px;
+    }
+
+    .author-bio {
+      color: #5a4535;
+      line-height: 1.9;
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+
+    .wiki-source {
+      font-size: 11px;
+      color: var(--gray-mid);
+      margin-top: 4px;
+    }
+
+    /* Other Works */
+    .other-works-title {
+      font-family: 'Noto Serif JP', serif;
+      font-size: 16px;
+      margin: 28px 0 16px;
+      padding-top: 24px;
+      border-top: 1px solid var(--gray-light);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .works-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+      gap: 16px;
+    }
+
+    .work-item {
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+
+    .work-item:hover { transform: translateY(-5px); }
+
+    .work-cover {
+      width: 100%;
+      aspect-ratio: 2/3;
+      object-fit: cover;
+      border-radius: 7px;
+      box-shadow: 3px 4px 14px rgba(0,0,0,0.15);
+      display: block;
+    }
+
+    .work-cover-placeholder {
+      width: 100%;
+      aspect-ratio: 2/3;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      box-shadow: 3px 4px 14px rgba(0,0,0,0.15);
+    }
+
+    .work-title {
+      font-size: 11px;
+      color: var(--brown-dark);
+      margin-top: 7px;
+      line-height: 1.45;
+      text-align: center;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* ===== Related Books ===== */
+    .related-card {
+      animation: fadeUp 0.45s ease 0.24s both;
+    }
+
+    .related-subtitle {
+      color: var(--gray-mid);
+      font-size: 13px;
+      margin-top: -16px;
+      margin-bottom: 24px;
+      line-height: 1.7;
+    }
+
+    .related-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+      gap: 24px;
+    }
+
+    .related-item {
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+
+    .related-item:hover { transform: translateY(-6px); }
+
+    .related-cover {
+      width: 100%;
+      aspect-ratio: 2/3;
+      object-fit: cover;
+      border-radius: 9px;
+      box-shadow: 4px 5px 18px rgba(0,0,0,0.15);
+      display: block;
+    }
+
+    .related-cover-ph {
+      width: 100%;
+      aspect-ratio: 2/3;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      box-shadow: 4px 5px 18px rgba(0,0,0,0.15);
+    }
+
+    .related-title {
+      font-size: 12px;
+      margin-top: 9px;
+      line-height: 1.45;
+      font-weight: 500;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .related-author-name {
+      font-size: 11px;
+      color: var(--gray-mid);
+      margin-top: 3px;
+    }
+
+    .relation-badge {
+      display: inline-block;
+      background: var(--cream);
+      border: 1px solid var(--gold-light);
+      color: var(--brown-mid);
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      margin-top: 5px;
+    }
+
+    /* ===== Error ===== */
+    .error-msg {
+      background: #FFF0F0;
+      border: 1px solid #FFB3B3;
+      color: #B33333;
+      padding: 18px 24px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 768px) {
+      .hero { padding: 56px 20px 64px; }
+      .hero h1 { font-size: 26px; }
+      .book-layout { grid-template-columns: 1fr; }
+      .book-cover-wrap { max-width: 150px; margin: 0 auto; }
+      .author-layout { grid-template-columns: 1fr; }
+      .author-photo-wrap { display: flex; justify-content: center; }
+      .card { padding: 28px 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div onclick="resetSite()" style="cursor:pointer">
+    <div class="logo">📚 読書案内</div>
+    <div class="logo-sub">あなたの次の一冊を見つけよう</div>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="hero-inner">
+    <h1>本の世界を、<span>もっと深く。</span></h1>
+    <p>
+      タイトルを入れると、著者情報・関連書籍・テーマのつながりが<br>
+      ビジュアルで一覧できます
+    </p>
+    <div class="search-wrap">
+      <input
+        type="text"
+        class="search-input"
+        id="searchInput"
+        placeholder="例：容疑者Xの献身、ハリー・ポッター、羊たちの沈黙..."
+        autocomplete="off"
+      >
+      <button class="search-btn" onclick="doSearch()" aria-label="検索">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="search-hint">
+      <span class="hint-tag" onclick="quickSearch('ダ・ヴィンチ・コード')">ダ・ヴィンチ・コード</span>
+      <span class="hint-tag" onclick="quickSearch('容疑者Xの献身')">容疑者Xの献身</span>
+      <span class="hint-tag" onclick="quickSearch('ハリー・ポッター')">ハリー・ポッター</span>
+      <span class="hint-tag" onclick="quickSearch('星の王子さま')">星の王子さま</span>
+      <span class="hint-tag" onclick="quickSearch('1984')">1984</span>
+    </div>
+  </div>
+</div>
+
+<div class="main" id="mainContent">
+  <div class="empty-state" id="emptyState">
+    <div class="empty-icon">📖</div>
+    <h3>本のタイトルを入力してください</h3>
+    <p>著者の略歴・他の作品・同テーマの関連書籍が表示されます</p>
+  </div>
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <p>本を探しています...</p>
+  </div>
+  <div id="results"></div>
+</div>
+
+<script>
+  /* ===================================================
+     THEME COLOR PALETTE
+  =================================================== */
+  const PALETTES = [
+    { bg: '#FFF3E0', text: '#BF360C' },
+    { bg: '#E8F5E9', text: '#1B5E20' },
+    { bg: '#E3F2FD', text: '#0D47A1' },
+    { bg: '#F3E5F5', text: '#4A148C' },
+    { bg: '#FFF8E1', text: '#E65100' },
+    { bg: '#E0F2F1', text: '#004D40' },
+    { bg: '#FCE4EC', text: '#880E4F' },
+    { bg: '#EDE7F6', text: '#311B92' },
+  ];
+
+  const COVER_BG = [
+    ['#5C3A1E','#3A1F08'], ['#1B3A5C','#0A1E3A'],
+    ['#3A1F3A','#1E0A1E'], ['#1A3A2A','#0A1E14'],
+    ['#3A2A10','#1E1408'], ['#1A1A3A','#0A0A1E'],
+  ];
+
+  /* ===================================================
+     EVENT BINDING
+  =================================================== */
+  document.getElementById('searchInput').addEventListener('keypress', e => {
+    if (e.key === 'Enter') doSearch();
+  });
+
+  function quickSearch(title) {
+    document.getElementById('searchInput').value = title;
+    doSearch();
+  }
+
+  function searchInSite(title) {
+    document.getElementById('searchInput').value = title;
+    doSearch();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function searchByTag(tag) {
+    document.getElementById('searchInput').value = tag;
+    doSearch();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function resetSite() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('results').innerHTML = '';
+    document.getElementById('emptyState').style.display = 'block';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ===================================================
+     MAIN SEARCH
+  =================================================== */
+  async function doSearch() {
+    const query = document.getElementById('searchInput').value.trim();
+    if (!query) return;
+
+    document.getElementById('emptyState').style.display = 'none';
+    document.getElementById('loading').style.display = 'block';
+    document.getElementById('results').innerHTML = '';
+
+    try {
+      const book = await searchBook(query);
+      if (!book) {
+        showError(`「${esc(query)}」に関する本が見つかりませんでした。別のタイトルやキーワードでお試しください。`);
+        return;
+      }
+
+      const info = book.volumeInfo;
+      const author = info.authors?.[0] || '';
+      const authorKeys = info.authorKeys || [];
+      const categories = info.categories || [];
+
+      const [relatedBooks, authorBooks, authorDetail, authorInfo] = await Promise.all([
+        getRelatedBooks(categories, info.title, query),
+        getAuthorBooks(authorKeys, info.title),
+        getAuthorDetail(authorKeys),
+        author ? getAuthorWikiInfo(author) : Promise.resolve(null),
+      ]);
+
+      document.getElementById('loading').style.display = 'none';
+      renderResults(book, relatedBooks, authorBooks, authorDetail, authorInfo);
+
+    } catch (err) {
+      console.error(err);
+      const isNetwork = err instanceof TypeError && err.message.includes('fetch');
+      if (isNetwork) {
+        showError('ネットワークエラーが発生しました。<br>ブラウザのセキュリティ制限により、ファイルを直接開いている場合はAPIが使えないことがあります。<br>ターミナルで <code style="background:#f0e8e0;padding:2px 6px;border-radius:4px;">python3 -m http.server 8080</code> を実行し、<a href="http://localhost:8080" style="color:var(--brown-mid)">http://localhost:8080</a> でアクセスしてみてください。');
+      } else {
+        showError(`エラーが発生しました: ${esc(err.message)}`);
+      }
+    }
+  }
+
+  function showError(msg) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('results').innerHTML = `<div class="error-msg">⚠️ ${msg}</div>`;
+  }
+
+  /* ===================================================
+     API CALLS  (Open Library + Wikipedia)
+  =================================================== */
+
+  // Open Library cover URL helper
+  function olCover(coverId, size = 'M') {
+    return coverId ? `https://covers.openlibrary.org/b/id/${coverId}-${size}.jpg` : null;
+  }
+  function olAuthorPhoto(photoId, size = 'M') {
+    return photoId ? `https://covers.openlibrary.org/a/id/${photoId}-${size}.jpg` : null;
+  }
+
+  // Search main book → returns normalized object
+  async function searchBook(query) {
+    const res = await fetch(
+      `https://openlibrary.org/search.json?q=${enc(query)}&limit=5&fields=key,title,author_name,author_key,cover_i,subject,first_publish_year,number_of_pages_median,language,subtitle`
+    );
+    const data = await res.json();
+    if (!data.docs?.length) return null;
+
+    // Prefer exact/close title match
+    const q = query.toLowerCase();
+    const doc = data.docs.find(d => d.title?.toLowerCase().includes(q)) || data.docs[0];
+    return normalizeOL(doc);
+  }
+
+  // Normalize Open Library doc → shape similar to old volumeInfo wrapper
+  function normalizeOL(doc) {
+    return {
+      _olDoc: doc,
+      volumeInfo: {
+        title:         doc.title || '',
+        subtitle:      doc.subtitle || '',
+        authors:       doc.author_name || [],
+        authorKeys:    doc.author_key  || [],
+        categories:    (doc.subject || []).slice(0, 6),
+        publishedDate: doc.first_publish_year ? String(doc.first_publish_year) : '',
+        pageCount:     doc.number_of_pages_median || null,
+        language:      (doc.language || []).includes('jpn') ? 'ja' : (doc.language?.[0] || ''),
+        description:   '',   // fetched separately if needed
+        imageLinks:    { thumbnail: olCover(doc.cover_i, 'M') },
+        _coverId:      doc.cover_i || null,
+      }
+    };
+  }
+
+  async function getRelatedBooks(categories, excludeTitle, originalQuery) {
+    const results = [];
+    const seen = new Set([excludeTitle?.toLowerCase()]);
+
+    // By subject (first category)
+    if (categories.length > 0) {
+      try {
+        const subject = categories[0].replace(/\s+/g, '_');
+        const res = await fetch(
+          `https://openlibrary.org/subjects/${enc(subject)}.json?limit=12`
+        );
+        const data = await res.json();
+        for (const w of (data.works || [])) {
+          const t = w.title?.toLowerCase();
+          if (t && !seen.has(t)) {
+            seen.add(t);
+            results.push({
+              _rel: categories[0],
+              volumeInfo: {
+                title:      w.title,
+                authors:    w.authors?.map(a => a.name) || [],
+                imageLinks: { thumbnail: olCover(w.cover_id, 'M') },
+              }
+            });
+          }
+        }
+      } catch(e) {}
+    }
+
+    // By query search (broader)
+    if (results.length < 8) {
+      try {
+        const res = await fetch(
+          `https://openlibrary.org/search.json?q=${enc(originalQuery)}&limit=12&fields=title,author_name,cover_i`
+        );
+        const data = await res.json();
+        for (const doc of (data.docs || [])) {
+          const t = doc.title?.toLowerCase();
+          if (t && !seen.has(t)) {
+            seen.add(t);
+            results.push({
+              _rel: '関連作品',
+              volumeInfo: {
+                title:      doc.title,
+                authors:    doc.author_name || [],
+                imageLinks: { thumbnail: olCover(doc.cover_i, 'M') },
+              }
+            });
+          }
+        }
+      } catch(e) {}
+    }
+
+    return results.slice(0, 12);
+  }
+
+  async function getAuthorBooks(authorKeys, excludeTitle) {
+    if (!authorKeys?.length) return [];
+    try {
+      const key = authorKeys[0].replace('/authors/', '');
+      const res = await fetch(
+        `https://openlibrary.org/authors/${enc(key)}/works.json?limit=12`
+      );
+      const data = await res.json();
+      return (data.entries || [])
+        .filter(w => w.title?.toLowerCase() !== excludeTitle?.toLowerCase())
+        .slice(0, 8)
+        .map(w => ({
+          volumeInfo: {
+            title:      w.title,
+            authors:    [],
+            imageLinks: { thumbnail: olCover(w.covers?.[0], 'M') },
+          }
+        }));
+    } catch(e) { return []; }
+  }
+
+  async function getAuthorDetail(authorKeys) {
+    if (!authorKeys?.length) return null;
+    try {
+      const key = authorKeys[0].replace('/authors/', '');
+      const res = await fetch(`https://openlibrary.org/authors/${enc(key)}.json`);
+      const data = await res.json();
+      return {
+        photoUrl: olAuthorPhoto(data.photos?.[0], 'M'),
+        bio: typeof data.bio === 'string' ? data.bio : (data.bio?.value || ''),
+      };
+    } catch(e) { return null; }
+  }
+
+  async function getAuthorWikiInfo(author) {
+    // Try Japanese Wikipedia first
+    try {
+      const res = await fetch(
+        `https://ja.wikipedia.org/w/api.php?action=query&prop=extracts|pageimages&titles=${enc(author)}&exintro=true&pithumbsize=300&format=json&origin=*&exsentences=6`
+      );
+      const data = await res.json();
+      const page = Object.values(data.query?.pages || {})[0];
+      if (page?.pageid && page.extract) return { ...page, lang: 'ja' };
+    } catch(e) {}
+
+    // Fallback: English Wikipedia
+    try {
+      const res = await fetch(
+        `https://en.wikipedia.org/w/api.php?action=query&prop=extracts|pageimages&titles=${enc(author)}&exintro=true&pithumbsize=300&format=json&origin=*&exsentences=6`
+      );
+      const data = await res.json();
+      const page = Object.values(data.query?.pages || {})[0];
+      if (page?.pageid && page.extract) return { ...page, lang: 'en' };
+    } catch(e) {}
+
+    return null;
+  }
+
+  /* ===================================================
+     RENDER
+  =================================================== */
+  function renderResults(book, relatedBooks, authorBooks, authorDetail, authorInfo) {
+    const info   = book.volumeInfo;
+    const thumb  = httpsThumb(info);
+    const author = info.authors?.join('、') || '著者不明';
+    const cats   = info.categories || [];
+    const desc   = info.description || '';
+
+    let html = '';
+
+    /* --- 1. Main Book Card --- */
+    html += `
+      <div class="card book-main-card">
+        <div class="section-header">
+          <div class="section-icon gold">📗</div>
+          <h3>検索結果</h3>
+          <div class="section-line"></div>
+        </div>
+        <div class="book-layout">
+          <div class="book-cover-wrap">
+            ${coverImg(thumb, info.title, 'book-cover', 'book-cover-placeholder', '📚', 0)}
+          </div>
+          <div class="book-info">
+            <h2>${esc(info.title)}</h2>
+            <div class="book-author-row">✍️ <span>${esc(author)}</span></div>
+            <div class="book-meta-row">
+              ${info.publishedDate ? `<span>📅 ${esc(info.publishedDate)}</span>` : ''}
+              ${info.pageCount     ? `<span>📄 ${info.pageCount}ページ</span>` : ''}
+              ${info.language      ? `<span>🌐 ${info.language === 'ja' ? '日本語' : info.language.toUpperCase()}</span>` : ''}
+            </div>
+            <div class="book-tags">
+              ${cats.map(c => `<span class="tag" onclick="searchByTag('${esc(c)}')">${esc(c)}</span>`).join('')}
+            </div>
+            ${desc ? `<div class="book-desc">${esc(desc).slice(0, 420)}${desc.length > 420 ? '…' : ''}</div>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+
+    /* --- 2. Theme Map --- */
+    if (cats.length > 0) {
+      const keywords = extractKeywords(info);
+      html += `
+        <div class="card theme-map-card">
+          <div class="section-header">
+            <div class="section-icon blue">🗺️</div>
+            <h3>テーママップ</h3>
+            <div class="section-line"></div>
+          </div>
+          <p style="color:var(--gray-mid);font-size:13px;margin:-16px 0 20px">
+            クリックすると同テーマの本を探せます
+          </p>
+          <div class="theme-bubbles">
+            ${cats.map((c, i) => {
+              const p = PALETTES[i % PALETTES.length];
+              return `<div class="theme-bubble" style="background:${p.bg};color:${p.text};border-color:${p.bg}" onclick="searchByTag('${esc(c)}')">${esc(c)}</div>`;
+            }).join('')}
+            ${keywords.map((w, i) => {
+              const p = PALETTES[(cats.length + i) % PALETTES.length];
+              return `<div class="theme-bubble theme-sub" style="background:${p.bg};color:${p.text};border-color:${p.bg}" onclick="searchByTag('${esc(w)}')">${esc(w)}</div>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    /* --- 3. Author Card --- */
+    if (info.authors?.length > 0) {
+      const photoUrl  = authorInfo?.thumbnail?.source || authorDetail?.photoUrl || null;
+      const bioText   = authorInfo?.extract
+        ? stripHtml(authorInfo.extract).slice(0, 320)
+        : (authorDetail?.bio ? authorDetail.bio.slice(0, 320) : null);
+
+      html += `
+        <div class="card author-card">
+          <div class="section-header">
+            <div class="section-icon green">✍️</div>
+            <h3>著者について</h3>
+            <div class="section-line"></div>
+          </div>
+          <div class="author-layout">
+            <div class="author-photo-wrap">
+              ${photoUrl
+                ? `<img src="${photoUrl}" class="author-photo" alt="${esc(author)}" onerror="this.outerHTML='<div class=\\'author-photo-placeholder\\'>👤</div>'">`
+                : '<div class="author-photo-placeholder">👤</div>'
+              }
+            </div>
+            <div>
+              <div class="author-name">${esc(author)}</div>
+              ${bioText
+                ? `<div class="author-bio">${esc(bioText)}${bioText.length >= 320 ? '…' : ''}</div>`
+                : `<div class="author-bio" style="color:var(--gray-mid)">Wikipedia情報が見つかりませんでした</div>`
+              }
+              ${authorInfo?.lang === 'en' ? `<div class="wiki-source">※ 英語 Wikipedia より</div>` : ''}
+            </div>
+          </div>
+          ${authorBooks.length > 0 ? `
+            <div class="other-works-title">📚 その他の作品</div>
+            <div class="works-grid">
+              ${authorBooks.map((b, i) => {
+                const t  = httpsThumb(b.volumeInfo);
+                const bg = COVER_BG[i % COVER_BG.length];
+                return `
+                  <div class="work-item" onclick="searchInSite('${esc(b.volumeInfo.title)}')">
+                    ${coverImg(t, b.volumeInfo.title, 'work-cover', 'work-cover-placeholder', '📖', i)}
+                    <div class="work-title">${esc(b.volumeInfo.title)}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    /* --- 4. Related Books --- */
+    if (relatedBooks.length > 0) {
+      html += `
+        <div class="card related-card">
+          <div class="section-header">
+            <div class="section-icon pink">🔗</div>
+            <h3>関連書籍</h3>
+            <div class="section-line"></div>
+          </div>
+          <p class="related-subtitle">同テーマ・同ジャンルの作品を表示しています。表紙をクリックすると詳細が見られます。</p>
+          <div class="related-grid">
+            ${relatedBooks.map((b, i) => {
+              const bInfo = b.volumeInfo;
+              const t = httpsThumb(bInfo);
+              return `
+                <div class="related-item" style="animation:fadeUp 0.3s ease ${i * 0.04}s both"
+                     onclick="searchInSite('${esc(bInfo.title)}')">
+                  ${coverImg(t, bInfo.title, 'related-cover', 'related-cover-ph', '📚', i)}
+                  <div class="related-title">${esc(bInfo.title)}</div>
+                  <div class="related-author-name">${esc(bInfo.authors?.[0] || '')}</div>
+                  ${b._rel ? `<span class="relation-badge">${esc(b._rel)}</span>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    document.getElementById('results').innerHTML = html;
+  }
+
+  /* ===================================================
+     HELPERS
+  =================================================== */
+  function httpsThumb(info) {
+    const url = info?.imageLinks?.thumbnail || info?.imageLinks?.smallThumbnail || null;
+    return url ? url.replace('http:', 'https:') : null;
+  }
+
+  function coverImg(url, title, imgClass, phClass, emoji, idx) {
+    const bg = COVER_BG[idx % COVER_BG.length];
+    const grad = `linear-gradient(145deg, ${bg[0]}, ${bg[1]})`;
+    if (url) {
+      return `<img src="${url}" class="${imgClass}" alt="${esc(title)}"
+               onerror="this.outerHTML='<div class=\\'${phClass}\\' style=\\'background:${grad}\\'>${emoji}</div>'">`;
+    }
+    return `<div class="${phClass}" style="background:${grad}">${emoji}</div>`;
+  }
+
+  function extractKeywords(info) {
+    const words = [];
+    if (info.subtitle) words.push(...info.subtitle.split(/[・\s　]/g));
+    if (info.title)    words.push(...info.title.split(/[・\s　]/g));
+    return [...new Set(words.filter(w => w.length >= 2))].slice(0, 4);
+  }
+
+  function stripHtml(html) {
+    return html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function enc(s) { return encodeURIComponent(s || ''); }
+
+  function esc(s) {
+    if (!s) return '';
+    return s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+</script>
+</body>
+</html>
